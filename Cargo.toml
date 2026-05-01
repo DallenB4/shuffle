@@ -1,0 +1,14 @@
+[package]
+name = "shuffle"
+version = "0.1.0"
+edition = "2024"
+
+[profile.release]
+opt-level = "z"     # Optimize for size
+lto = true          # Enable Link Time Optimization
+codegen-units = 1   # Reduce parallel code generation units to increase optimizations
+panic = "abort"     # Abort on panic
+strip = true        # Strip symbols from binary
+
+[dependencies]
+owo-colors = "4.3.0"

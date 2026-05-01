@@ -1,0 +1,106 @@
+ECE 101: Programming 1
+Final Project: Thirty one
+Due Date: Mon., May 4th, 2026, 11:59 PM
+1 Project Description
+Thirty-One is a card game for 2 or more players, played with a standard 52 playing card deck. The objective
+of the game is to beat the dealer’s hand while getting by getting 31 or as close as possible to 31 (similar to
+Blackjack).
+1.1 Game Rules
+1. Setup: The game is played between the dealer and one or more players. In each basic form, we will
+play the game with one player. Each player begins with $100.
+2. Deck: A standard deck of 52 cards is used.
+3. Card values:
+• Numbered cards are worth their pictured value except aces.
+• Aces are worth 11 or 1 points (player’s choice). If a player draws two aces, one counts as 1 and
+one counts as 11. A third ace can be assigned a 1 or an 11, with the next ace being fixed to the
+opposite value.
+• All face cards are worth 10 points.
+4. Gameplay: The game proceeds in rounds. On each round,
+• The dealer shuffles the deck
+• The dealer deals one card facing down to himself and one card facing up to each player.
+• Each player places a bet, staying within the range of the min and max values.
+• Dealer’s turn: The dealer draws first and tries to get 31 or as close as possible to 31. Determine
+your own rules on the dealer’s strategy.
+– If the dealer hits over 31, all player bets are paid without having to play the players’ turn.
+– If the dealer hits 14, he reveals his hand and stops drawing cards.
+– If the dealer decides to stop before 31, he reveals all his cards except one, which remains face
+down.
+• Player’s turn: The player draws, trying to get as close as possible to 31.
+– If the player hits 14 or 31 and the dealer does not have a 14, the player wins.
+– If the player goes over 31, the player loses.
+– If the player stops before 31, his turn ends, and the gameplay is moved to the next player.
+• Upon the completion of the last player’s turn, the dealer reveals his hidden card. Any player with
+a higher hand than the dealer’s wins (equal hands lose). The round ends, and the next round
+starts.
+5. The game ends when the user decides to end it.
+1
+1.2 Coding Requirements
+1. Structs: Playing cards must be represented as structures:
+typedef struct card s {
+char suit[9];
+int value;
+// any other attributes of your choice
+} card;
+You are allowed to add attributes to this definition, but not to remove any. For instance, you can add
+a card pointer to create a linked list. You can add graphics (e.g., a char array) to print cards nicely.
+2. Shuffling: The user can choose to shuffle the deck or load a predefined sequence of cards from a file
+(for testing). A card can be represented in any way of your choosing. For instance, ace of hearts can
+be represented as “1 h” or “1 hearts” or “1 2” (first number is the card value and second is the suit,
+where 1 is spades, 2 is hearts, 3 is diamonds, and 4 is clubs.
+3. Modular design: You need to modularize your code and use at least 6 meaningful functions. Sample
+functions can be used for deck loading from a file, deck shuffling, printing cards, calculating the value
+of a player’s hand, printing a player’s hand, etc.
+4. Documentation: Along with your code, you need to submit a document that explains your code
+design. In this document, make a schematic of how your code flows (how your functions are interre-
+lated). State your function prototypes and explain the input, output, and function purpose. Provide
+explanations (see below) for any functions generated with AI.
+5. Use of generative AI: You are allowed to use generative AI to complete at most three of the functions
+you use in your code. You are also allowed to prompt Ai to help you understand the game or give you
+high-level directions in code outline/design.
+If you choose to use generative AI, you must submit the following documentation along with your code.
+(a) The AI tool was used for code generation
+(b) What part of the code/function was AI-assisted? Specify which function, logic blocks, or helper
+steps were generated with AI.
+(c) What prompt did you use? Include the exact prompt(s) you entered to create and refine the code.
+(d) What did you change afterward? Explain any modifications you performed in the AI-generated
+code.
+(e) How did your code integrate with the AI-generated code? Clearly mark which parts are AI-
+generated and which parts you developed on the code and the documentation.
+2 Optional Features for Extra Credit:
+1. Game statistics. Keep statistics on the number of rounds played, each player’s winning percentage,
+and the percentage of games won at different hand values.
+2. Automating one player. Modify your code to automate one of the players to be played by your
+code. You can use the game statistics to inform your decisions on which hands have higher chances of
+winning.
+3. Graphics. Add graphics to your game. You can print cards using ascii art.
+4. Multi-player: Extend your gameplay to more than two players. Determine the number of players at
+the beginning of the game.
+2
+3 Administrative Details
+3.1 Groups
+You are allowed to form groups of two (strictly) or work individually.
+3.2 Submission
+If you worked as a group, both team members must submit the code and the documentation in the desig-
+nated Dropbox on D2L. Write your teammate’s name on your submission. You must describe in the code
+documentation who was responsible for different parts of the code. Late submission policy 10% deduction
+per day. Please turn in:
+• Your .c and .h files (in case you make libraries).
+• Any input files you used for running test cases.
+• The design document that explains the structure of your code, group member responsibilities, and use
+of AI.
+3.3 Academic Integrity Policy
+Each team is expected to submit its own code. You may ask others for advice, and in general discuss the
+project, but you should WRITE YOUR OWN CODE. If any part of the code submitted by different students
+is identical (excluding AI-generated code), ALL involved parties will receive zero credit on the entire project.
+ALL submitted code will be checked with a plagiarism detection tool.
+3.4 Suggestions
+• Read the project carefully to understand all aspects.
+• Play the game to understand it.
+• Spend time designing your code and use modular programming. Create all the function prototypes
+and describe what they do before developing your code. Create pseudocode of your program flow.
+• Determine test cases for your functions and your overall code to ensure proper functionality.
+• Write well-documented code.
+4 Grading
+We will publish a detailed grading rubric on how grading will be performed. Follow that rubric to ensure
+you get all aspects of the project.
+3
