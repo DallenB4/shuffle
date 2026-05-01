@@ -1,51 +1,121 @@
 mod cards;
 mod input;
+mod messages;
 mod rng;
 mod time;
-use std::{
-    array,
-    io::{Write, stdout},
-};
+mod ui;
 
-use owo_colors::OwoColorize;
+use std::{array, process::exit};
+
+use messages::Message;
+use time::Pacing;
+use ui::*;
+use getargs::{Opt, Options};
 
 use cards::*;
 
-use crate::{
-    input::{get_user_input_bool, get_user_input_i64},
-    time::delay,
-};
+use crate::input::{get_user_input_bool, get_user_input_i64};
 
 const GOAL_NUMBER: u8 = 31;
 const MAGIC_NUMBER: u8 = 14;
-const STARTING_CASH: i64 = 100;
+const DEFAULT_STARTING_CASH: i64 = 100;
 const MAX_PLAYERS: usize = 8;
 
-fn main() {
-    let num_players = std::env::args()
-        .nth(1)
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&n| (1..=MAX_PLAYERS).contains(&n))
-        .unwrap_or_else(|| {
-            eprintln!("Usage: shuffle <number_of_players> (1-{})", MAX_PLAYERS);
-            std::process::exit(1);
-        });
+struct GameOpts {
+    deck_path: Option<&'static str>,
+    players: usize,
+    starting_cash: i64,
+}
 
-    let mut deck = Deck::new();
+impl Default for GameOpts {
+    fn default() -> Self {
+        Self {
+            deck_path: None,
+            players: 1,
+            starting_cash: DEFAULT_STARTING_CASH,
+        }
+    }
+}
+
+fn main() {
+
+    println!("{}", Message::TitleArt);
+
+    let args = argv::iter().skip(1).map(|os| {
+        os.to_str().unwrap_or_else(|| {
+            eprintln!("argument not UTF-8");
+            exit(-1);
+        })
+    });
+
+    let mut opts = Options::new(args);
+
+    let mut game_opts = GameOpts::default();
+
+    while let Some(opt) = opts.next_opt().unwrap_or_else(|_| {eprintln!("calling Options::next"); exit(-1) }) {
+        match opt {
+            Opt::Short('h') | Opt::Long("help") => {
+                println!(
+                    "
+Usage:
+-h --help      Display help page
+-p --players   Supply players between 1 and {MAX_PLAYERS}
+-d --deck      Supply a file containing a custom deck
+    Deck is formatted <value><suit>, separated by newlines
+    eg. 4s (4 of Spades)
+                "
+                );
+                exit(0);
+            }
+            Opt::Short('p') | Opt::Long("players") => {
+                game_opts.players = opts
+                    .value()
+                    .ok()
+                    .and_then(|s| s.trim().parse::<usize>().ok())
+                    .filter(|&n| (1..=MAX_PLAYERS).contains(&n))
+                    .unwrap_or_else(|| { eprintln!("{}", Message::ArgsPlayersError); exit(-1) });
+            }
+            Opt::Short('c') | Opt::Long("cash") => {
+                game_opts.starting_cash = opts
+                    .value()
+                    .ok()
+                    .and_then(|s| s.trim().parse::<i64>().ok())
+                    .filter(|&n| n.is_positive())
+                    .unwrap_or_else(|| { eprintln!("{}", Message::ArgsCashError); exit(-1) });
+            }
+            Opt::Short('d') | Opt::Long("deck") => {
+                game_opts.deck_path = opts.value().ok().map(|p| p.trim())
+            }
+            _ => eprintln!("'{}'", opt),
+        };
+    }
+
+    game(game_opts);
+}
+
+fn game(game_opts: GameOpts) {
+    let mut deck = match game_opts.deck_path {
+        Some(deck_path) => Deck::from_file(deck_path),
+        None => None,
+    }
+    .unwrap_or_else(Deck::new);
+    deck.shuffle();
     let mut dealer = Hand::default();
     let mut players: [Player; MAX_PLAYERS] = array::from_fn(|i| -> Player {
         Player {
             number: i as u8 + 1,
-            cash: STARTING_CASH,
+            cash: game_opts.starting_cash,
             ..Default::default()
         }
     });
-    let active_players = &mut players[..num_players];
+    let active_players = &mut players[..game_opts.players];
+    print_header(Message::GameStart(game_opts, deck.count));
+
     let mut round_num = 1;
     // Game loop
     loop {
         let mut dealer_score: u8 = 0;
-        println!("\n\n===Round {}===", round_num);
+        print_header(Message::RoundStart(round_num));
         deck.shuffle();
         // Dealer
         dealer.add_card(deck.draw());
@@ -55,33 +125,33 @@ fn main() {
         }
 
         print_dealer_hand(&dealer, true);
-        delay(200);
+        time::delay(Pacing::Fast);
 
         for player in active_players.iter_mut() {
             player.print_player_hand(true);
-            delay(200);
+            time::delay(Pacing::Fast);
         }
 
         for player in active_players.iter_mut() {
             place_bets(player);
             player.print_stats();
-            delay(1000);
+            time::delay(Pacing::Dramatic);
         }
 
         let skip_players = dealer_turn(&mut dealer, &mut deck, &mut dealer_score);
 
-        delay(2000);
+        time::delay(Pacing::PhaseShift);
 
         if !skip_players {
             for player in active_players.iter_mut() {
                 player.take_turn(&mut deck, dealer_score);
-                delay(2000);
+                time::delay(Pacing::PhaseShift);
             }
 
             // Print Dealer final deck
             print_dealer_hand(&dealer, false);
 
-            delay(1000);
+            time::delay(Pacing::Dramatic);
 
             for player in active_players.iter_mut() {
                 // Player already won, skip
@@ -98,7 +168,7 @@ fn main() {
                 if won {
                     player.win();
                 } else {
-                    println!("Player {} {}", player.number, "loses.".red());
+                    print_result(Message::PlayerLoses(player.number));
                     player.lose();
                 }
             }
@@ -106,9 +176,14 @@ fn main() {
             for player in active_players.iter_mut() {
                 if !player.is_out() {
                     player.win();
-                    delay(500);
+                    time::delay(Pacing::Standard);
                 }
             }
+        }
+
+        if active_players.iter().all(|p| p.is_out()) {
+            print_section(Message::GameOver);
+            break;
         }
 
         // Cleanup, reset all hands and deck
@@ -123,64 +198,56 @@ fn main() {
 
 fn dealer_turn(dealer: &mut Hand, deck: &mut Deck, dealer_score: &mut u8) -> bool {
     // ==== Dealer's turn
-    println!("\n\n==Dealer's Turn==");
-    delay(200);
-    println!("{}", "*Hidden Card*".bright_black());
+    print_header(Message::DealerTurn);
+    print_fast(Message::HiddenCard);
     loop {
-        delay(200);
+        time::delay(Pacing::Fast);
         let card = deck.draw();
-        println!("- {}", card);
+        print_fast(Message::CardLine(card));
         dealer.add_card(card);
         *dealer_score = dealer.calculate_score();
         if *dealer_score == MAGIC_NUMBER {
-            let mut stdout = stdout().lock();
-            let _ = writeln!(
-                stdout,
-                "\n{}",
-                format!("Dealer got a {MAGIC_NUMBER}!").bold().green()
-            );
-            let _ = writeln!(stdout, "Dealer's hidden card was: {}", dealer.first_card());
-            let _ = writeln!(stdout, "Final Dealer Score: {}", dealer_score.cyan());
+            print_section(Message::DealerGotMagic(MAGIC_NUMBER));
+            print_action(Message::DealerHiddenCard(dealer.first_card()));
+            print_action(Message::DealerFinalScore(*dealer_score));
             return false;
         } else if *dealer_score > GOAL_NUMBER {
-            let mut stdout = stdout().lock();
-            let _ = writeln!(stdout, "\n{}", "Dealer busts!".bold().magenta());
-            let _ = writeln!(stdout, "Dealer's hidden card was: {}", dealer.first_card());
-            let _ = writeln!(stdout, "Final Dealer Score: {}", dealer_score.cyan());
+            print_section(Message::DealerBusts);
+            print_action(Message::DealerHiddenCard(dealer.first_card()));
+            print_action(Message::DealerFinalScore(*dealer_score));
             return true;
         }
 
         // If dealer is close enough to winning
         if GOAL_NUMBER - *dealer_score < 6 {
-            println!("{}", "Dealer stays".bold().yellow());
+            print_action(Message::DealerStands);
             return false;
         }
     }
 }
 
 fn print_dealer_hand(hand: &Hand, keep_first_hidden: bool) {
-    println!("\n==Dealer==");
+    print_section(Message::DealerHandHeader);
     if keep_first_hidden {
         hand.print_hand_with_first_hidden();
     } else {
         hand.print_hand();
     }
     if !keep_first_hidden {
-        println!("Score: {}\n", hand.calculate_score().cyan());
+        print_action(Message::ScoreLabel(hand.calculate_score()));
     }
 }
 
 fn place_bets(player: &mut Player) {
-    println!(
-        "\nPlayer {}, you have {}",
-        player.number,
-        format!("${}", player.cash).green()
-    );
+    print_section(Message::PlayerCash {
+        number: player.number,
+        cash: player.cash,
+    });
     if player.cash <= 0 {
-        println!("{}", "You cannot bet this round.".red());
+        print_action(Message::PlayerNoBet);
         return;
     }
-    let betting = get_user_input_i64("Enter how much you would like to bet: ", 1, player.cash);
+    let betting = get_user_input_i64(Message::BettingPrompt, 1, player.cash);
 
     player.betting = betting;
     player.cash -= betting;
@@ -200,51 +267,45 @@ impl Player {
     }
 
     fn print_stats(&self) {
-        let mut stdout = stdout().lock();
-        let _ = writeln!(stdout, "\n==Player {}==", self.number);
-        let _ = writeln!(stdout, "Cash: {}", format!("${}", self.cash).green());
-        let _ = writeln!(
-            stdout,
-            "Betting this round: {}",
-            format!("${}", self.betting.bright_green()).green()
-        );
+        print_section(Message::PlayerHandHeader(self.number));
+        print_fast(Message::CashLabel(self.cash));
+        print_fast(Message::BettingLabel(self.betting));
     }
 
     fn print_player_hand(&self, with_title: bool) {
         if with_title {
-            println!("\n==Player {}==", self.number);
+            print_section(Message::PlayerHandHeader(self.number));
         }
         self.hand.print_hand();
     }
 
     fn take_turn(&mut self, deck: &mut Deck, dealer_score: u8) {
         if self.is_out() {
-            println!("\nPlayer 1 is {}", "skipped.".red());
+            print_section(Message::PlayerSkipped(self.number));
             return;
         }
-        let mut stdout = stdout().lock();
-        let _ = writeln!(stdout, "\n==Player {}'s Turn==", self.number);
         let mut player_score = self.hand.calculate_score();
+        self.print_player_hand(true);
         loop {
-            self.print_player_hand(false);
-            let _ = writeln!(stdout, "Score: {}", self.hand.calculate_score().cyan());
-            let hit = get_user_input_bool("\nHit?");
+            print_action(Message::ScoreLabel(self.hand.calculate_score()));
+            let hit = get_user_input_bool(Message::HitPrompt, Some(true));
             if hit {
                 let card = deck.draw();
                 self.hand.add_card(card);
+                print!("\x1b[2A\x1b[J");
+                print_fast(Message::CardLine(card));
                 player_score = self.hand.calculate_score();
                 if player_score > GOAL_NUMBER {
-                    let _ = writeln!(
-                        stdout,
-                        "\n{}",
-                        format!("Player {} busts!", self.number).bold().magenta()
-                    );
+                    print_section(Message::PlayerBusts(self.number));
                     self.lose();
                     break;
                 } else if player_score == GOAL_NUMBER
                     || (player_score == MAGIC_NUMBER && dealer_score != MAGIC_NUMBER)
                 {
-                    println!("{}", format!("Player {} got a {}", self.number, player_score).green());
+                    print_section(Message::PlayerGotScore {
+                        number: self.number,
+                        score: player_score,
+                    });
                     self.win();
                     break;
                 }
@@ -252,21 +313,18 @@ impl Player {
                 break;
             }
         }
-        let _ = writeln!(
-            stdout,
-            "Player {} Score: {}",
-            self.number,
-            player_score.cyan()
-        );
+        print_action(Message::PlayerScore {
+            number: self.number,
+            score: player_score,
+        });
     }
 
     fn win(&mut self) {
         let cash_won = self.betting * 2;
-        println!(
-            "Player {} wins {}",
-            self.number,
-            format!("${}", cash_won).green()
-        );
+        print_result(Message::PlayerWins {
+            number: self.number,
+            won: cash_won,
+        });
         self.cash += cash_won;
         self.betting = 0;
     }
