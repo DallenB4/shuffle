@@ -14,7 +14,7 @@ use getargs::{Opt, Options};
 
 use cards::*;
 
-use crate::input::{get_user_input_bool, get_user_input_i64};
+use crate::input::{get_user_input_bool, get_user_input_i64, wait_for_input};
 
 const GOAL_NUMBER: u8 = 31;
 const MAGIC_NUMBER: u8 = 14;
@@ -128,56 +128,53 @@ fn game(game_opts: GameOpts) {
         time::delay(Pacing::Fast);
 
         for player in active_players.iter_mut() {
-            player.print_player_hand(true);
+            player.print_player_hand();
             time::delay(Pacing::Fast);
         }
 
-        for player in active_players.iter_mut() {
+        for player in active_players.iter_mut().filter(|p| !p.is_out()) {
             place_bets(player);
             player.print_stats();
             time::delay(Pacing::Dramatic);
         }
 
-        let skip_players = dealer_turn(&mut dealer, &mut deck, &mut dealer_score);
+        let dealer_lost = dealer_turn(&mut dealer, &mut deck, &mut dealer_score);
 
         time::delay(Pacing::PhaseShift);
 
-        if !skip_players {
+        if !dealer_lost {
             for player in active_players.iter_mut() {
                 player.take_turn(&mut deck, dealer_score);
                 time::delay(Pacing::PhaseShift);
             }
 
-            // Print Dealer final deck
-            print_dealer_hand(&dealer, false);
-
             time::delay(Pacing::Dramatic);
 
-            for player in active_players.iter_mut() {
-                // Player already won, skip
-                if player.betting == 0 {
-                    continue;
-                }
+            print_dealer_hand(&dealer, false);
+
+            print_header(Message::RoundEnd);
+
+            for player in active_players.iter_mut().filter(|p| !p.is_out()) {
                 let player_score = player.hand.calculate_score();
-                let won = if dealer_score == MAGIC_NUMBER {
+                let won = if player_score > GOAL_NUMBER {
+                    false
+                } else if dealer_score == MAGIC_NUMBER {
                     player_score == GOAL_NUMBER
                 } else {
-                    player_score > dealer_score
+                    player_score == MAGIC_NUMBER || player_score > dealer_score
                 };
 
                 if won {
                     player.win();
                 } else {
-                    print_result(Message::PlayerLoses(player.number));
                     player.lose();
                 }
             }
         } else {
-            for player in active_players.iter_mut() {
-                if !player.is_out() {
-                    player.win();
-                    time::delay(Pacing::Standard);
-                }
+            print_header(Message::RoundEnd);
+            for player in active_players.iter_mut().filter(|p| !p.is_out()) {
+                player.win();
+                time::delay(Pacing::Standard);
             }
         }
 
@@ -185,6 +182,8 @@ fn game(game_opts: GameOpts) {
             print_section(Message::GameOver);
             break;
         }
+
+        wait_for_input();
 
         // Cleanup, reset all hands and deck
         deck.reset();
@@ -208,12 +207,12 @@ fn dealer_turn(dealer: &mut Hand, deck: &mut Deck, dealer_score: &mut u8) -> boo
         *dealer_score = dealer.calculate_score();
         if *dealer_score == MAGIC_NUMBER {
             print_section(Message::DealerGotMagic(MAGIC_NUMBER));
-            print_action(Message::DealerHiddenCard(dealer.first_card()));
+            print_action(Message::DealerRevealHiddenCard(dealer.first_card()));
             print_action(Message::DealerFinalScore(*dealer_score));
             return false;
         } else if *dealer_score > GOAL_NUMBER {
             print_section(Message::DealerBusts);
-            print_action(Message::DealerHiddenCard(dealer.first_card()));
+            print_action(Message::DealerRevealHiddenCard(dealer.first_card()));
             print_action(Message::DealerFinalScore(*dealer_score));
             return true;
         }
@@ -248,6 +247,7 @@ fn place_bets(player: &mut Player) {
         return;
     }
     let betting = get_user_input_i64(Message::BettingPrompt, 1, player.cash);
+    clear_lines(3);
 
     player.betting = betting;
     player.cash -= betting;
@@ -272,10 +272,12 @@ impl Player {
         print_fast(Message::BettingLabel(self.betting));
     }
 
-    fn print_player_hand(&self, with_title: bool) {
-        if with_title {
-            print_section(Message::PlayerHandHeader(self.number));
+    fn print_player_hand(&self) {
+        if self.is_out() {
+            print_section(Message::PlayerOut(self.number));
+            return;
         }
+        print_section(Message::PlayerHandHeader(self.number));
         self.hand.print_hand();
     }
 
@@ -285,19 +287,18 @@ impl Player {
             return;
         }
         let mut player_score = self.hand.calculate_score();
-        self.print_player_hand(true);
+        self.print_player_hand();
         loop {
             print_action(Message::ScoreLabel(self.hand.calculate_score()));
             let hit = get_user_input_bool(Message::HitPrompt, Some(true));
             if hit {
                 let card = deck.draw();
                 self.hand.add_card(card);
-                print!("\x1b[2A\x1b[J");
+                clear_lines(2);
                 print_fast(Message::CardLine(card));
                 player_score = self.hand.calculate_score();
                 if player_score > GOAL_NUMBER {
                     print_section(Message::PlayerBusts(self.number));
-                    self.lose();
                     break;
                 } else if player_score == GOAL_NUMBER
                     || (player_score == MAGIC_NUMBER && dealer_score != MAGIC_NUMBER)
@@ -306,10 +307,11 @@ impl Player {
                         number: self.number,
                         score: player_score,
                     });
-                    self.win();
                     break;
                 }
             } else {
+                clear_lines(2);
+                print_action(Message::PlayerStands(self.number));
                 break;
             }
         }
@@ -330,6 +332,7 @@ impl Player {
     }
 
     fn lose(&mut self) {
+        print_result(Message::PlayerLoses(self.number));
         self.betting = 0;
     }
 }

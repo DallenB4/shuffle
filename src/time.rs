@@ -14,7 +14,7 @@ impl Pacing {
             Pacing::Fast => 100,
             Pacing::Standard => 200,
             Pacing::Dramatic => 500,
-            Pacing::PhaseShift => 1000,
+            Pacing::PhaseShift => 700,
         }
     }
 }

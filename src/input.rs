@@ -1,4 +1,4 @@
-use crate::messages::Message;
+use crate::{messages::Message};
 use std::{fmt::Display, io::{self, Read, Write}, str};
 
 pub fn get_user_input_i64(prompt: impl Display, min: i64, max: i64) -> i64 {
@@ -61,4 +61,13 @@ pub fn get_user_input_bool(prompt: impl Display, default: Option<bool>) -> bool 
         }
         println!("{}", Message::InputBoolError);
     }
+}
+
+pub fn wait_for_input() {
+    let mut buffer = [0u8; 1];
+    io::stdout().flush().unwrap();
+    print!("\n{}", Message::InputAnyPrompt);
+    io::stdout().flush().unwrap();
+
+    let _ = io::stdin().read(&mut buffer);
 }

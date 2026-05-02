@@ -25,3 +25,7 @@ pub fn print_result(msg: Message) {
     println!("{}", msg);
     delay(Pacing::Dramatic);
 }
+
+pub fn clear_lines(lines: usize) {
+    print!("\x1b[{}A\x1b[J", lines);
+}
